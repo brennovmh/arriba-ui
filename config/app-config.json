@@ -1,0 +1,12 @@
+{
+  "engine": {
+    "repository": "ghcr.io/brennovmh/arriba-ui-engine",
+    "tag": "2026.03-hg38-v1",
+    "platform": "linux/amd64",
+    "containerWorkspace": "/workspace"
+  },
+  "reference": {
+    "manifest": "hg38-v1.json",
+    "minFreeSpaceGb": 30
+  }
+}
