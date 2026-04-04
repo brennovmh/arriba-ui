@@ -110,6 +110,50 @@ Geração do ZIP oficial no Windows a partir de uma pasta já organizada com `re
   -OutputZip C:\dist\arriba-hg38-2026.03-hg38-v1.zip
 ```
 
+## O que falta para fechar o pacote real
+
+Para fechar o primeiro pacote oficial de referências, é necessário concluir estes itens:
+
+1. Reunir os artefatos reais que o pipeline espera:
+   - `references/hg38/star/`
+   - `references/hg38/annotation.gtf`
+   - `references/hg38/genome.fa`
+   - `references/hg38/blacklist.tsv.gz`
+   - `references/hg38/known_fusions.tsv.gz`
+   - `references/hg38/protein_domains.gff3`
+2. Montar a pasta raiz do pacote com a estrutura exata:
+
+```text
+<package-root>/
+  reference-package.json
+  references/
+    hg38/
+      star/
+      annotation.gtf
+      genome.fa
+      blacklist.tsv.gz
+      known_fusions.tsv.gz
+      protein_domains.gff3
+```
+
+3. Preencher `reference-package.json` com a metadata compatível com o manifesto atual:
+
+```json
+{
+  "version": "2026.03-hg38-v1",
+  "referenceSet": "arriba-hg38",
+  "genomePreset": "hg38"
+}
+```
+
+4. Validar a pasta antes de gerar o ZIP:
+
+```bash
+npm run references:validate -- <package-root>
+```
+
+5. Gerar o ZIP oficial e usar esse arquivo na homologação Windows.
+
 Layout no container:
 
 ```text
