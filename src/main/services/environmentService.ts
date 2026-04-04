@@ -1,6 +1,14 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LogEvent, RuntimePaths, SetupAction, SetupActionResult, SetupCheckResult, SetupStatus } from '../../shared/types';
+import type {
+  LogEvent,
+  RuntimePaths,
+  SetupAction,
+  SetupActionOptions,
+  SetupActionResult,
+  SetupCheckResult,
+  SetupStatus
+} from '../../shared/types';
 import { getFreeBytes } from '../utils/fsUtils';
 import { isoNow } from '../utils/time';
 import { DockerRuntimeManager } from './dockerRuntimeManager';
@@ -110,7 +118,7 @@ export class EnvironmentService {
     };
   }
 
-  public async executeAction(action: SetupAction): Promise<SetupActionResult> {
+  public async executeAction(action: SetupAction, options?: SetupActionOptions): Promise<SetupActionResult> {
     this.onLog({
       level: 'info',
       source: 'setup',
@@ -173,13 +181,38 @@ export class EnvironmentService {
             success: true,
             userMessage: `Imagem ${this.dockerRuntimeManager.engineImage} pronta para uso.`
           };
-        case 'download-references':
-          await this.referenceManager.ensureReady();
+        case 'import-reference-package': {
+          if (!options?.packagePath) {
+            return {
+              action,
+              success: false,
+              userMessage: 'Nenhum pacote de referências foi selecionado.',
+              requiresUserAction: true
+            };
+          }
+
+          const imported = await this.referenceManager.importReferencePackage(options.packagePath);
           return {
             action,
             success: true,
-            userMessage: 'Referências instaladas e validadas.'
+            userMessage: `Referências ${imported.version} instaladas com sucesso.`,
+            technicalMessage: imported.message
           };
+        }
+        case 'download-references':
+          {
+            const prepared = await this.referenceManager.prepareForSetup();
+            return {
+              action,
+              success: prepared.mode === 'downloaded',
+              userMessage:
+                prepared.mode === 'downloaded'
+                  ? 'Referências instaladas e validadas.'
+                  : 'Diretório de referências preparado. Ainda é necessário copiar os artefatos versionados.',
+              technicalMessage: prepared.message,
+              requiresUserAction: prepared.mode !== 'downloaded'
+            };
+          }
         case 'revalidate-environment':
           await this.evaluate();
           return {
@@ -228,7 +261,7 @@ export class EnvironmentService {
     return {
       key: 'wsl-command',
       label: 'Comando WSL',
-      state: 'ready',
+      state: 'detected',
       message: 'Comando wsl detectado.',
       detail: result.stdout || result.stderr
     };
@@ -243,7 +276,7 @@ export class EnvironmentService {
     return {
       key: 'wsl-installed',
       label: 'WSL instalado',
-      state: 'ready',
+      state: 'detected',
       message: 'WSL instalado.',
       detail: result.stdout
     };
@@ -328,7 +361,7 @@ export class EnvironmentService {
     return {
       key: 'docker-desktop',
       label: 'Docker Desktop',
-      state: 'ready',
+      state: 'detected',
       message: 'Docker Desktop detectado.'
     };
   }
@@ -351,8 +384,9 @@ export class EnvironmentService {
         key: 'references',
         label: 'Referências locais',
         state: 'requires_user_action',
-        message: status.message ?? 'As referências precisam ser preparadas manualmente.',
-        detail: status.baseDir
+        message: 'Importe o pacote ZIP oficial de referências para liberar a análise.',
+        detail: status.baseDir,
+        recommendedAction: 'import-reference-package'
       };
     }
 

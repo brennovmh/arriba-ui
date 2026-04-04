@@ -31,11 +31,19 @@ export function SetupAssistant(props: Props): JSX.Element | null {
 
         <div className="setup-intro">
           <p className="muted">
-            O aplicativo valida WSL2, Docker Desktop, imagem da engine e referências locais antes de liberar a análise principal.
+            O aplicativo valida WSL2, Docker Desktop, imagem da engine e importa um pacote ZIP oficial de referências antes de
+            liberar a análise principal.
           </p>
+          <div className="assistant-summary">
+            <span className={`chip chip-${setupStatus?.overall ?? 'not_detected'}`}>
+              {setupStatus?.readyForAnalysis ? 'Pronto para análise' : 'Aguardando setup'}
+            </span>
+            <span className="muted">Última validação: {setupStatus?.lastValidatedAt ?? 'ainda não executada'}</span>
+          </div>
           <div className="info-strip">
             <span>Sem terminal no fluxo normal.</span>
             <span>Instalação do Docker Desktop continua sendo manual.</span>
+            <span>As referências devem ser importadas a partir de um pacote ZIP oficial.</span>
             <span>Algumas ações podem exigir privilégio administrativo e reinício do Windows.</span>
           </div>
         </div>
@@ -59,8 +67,8 @@ export function SetupAssistant(props: Props): JSX.Element | null {
           <button onClick={() => void onRunAction('pull-engine-image')} disabled={setupBusyAction !== null}>
             Baixar imagem da engine
           </button>
-          <button onClick={() => void onRunAction('download-references')} disabled={setupBusyAction !== null}>
-            Baixar referências
+          <button onClick={() => void onRunAction('import-reference-package')} disabled={setupBusyAction !== null}>
+            Importar pacote ZIP
           </button>
         </div>
       </section>
@@ -82,6 +90,7 @@ function SetupCheckCard(props: {
         <span className={`chip chip-${check.state}`}>{STATE_LABELS[check.state]}</span>
       </div>
       <p>{check.message}</p>
+      {check.recommendedAction && <div className="muted">Ação sugerida: {ACTION_LABELS[check.recommendedAction]}</div>}
       {check.detail && <pre className="check-detail">{check.detail}</pre>}
       {check.recommendedAction && (
         <button onClick={() => void onAction(check.recommendedAction!)} disabled={busyAction !== null}>

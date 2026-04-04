@@ -6,15 +6,18 @@ import type {
   LogEvent,
   ProgressEvent,
   SetupAction,
+  SetupActionOptions,
   SetupStatus
 } from '../shared/types';
 
 const api: RendererApi = {
   selectFastqFile: async () => await ipcRenderer.invoke('dialog:select-fastq'),
   selectOutputFolder: async () => await ipcRenderer.invoke('dialog:select-output'),
+  selectReferencePackage: async () => await ipcRenderer.invoke('dialog:select-reference-package'),
   startAnalysis: async (input: AnalysisInput) => await ipcRenderer.invoke('analysis:start', input),
   getSetupStatus: async (): Promise<SetupStatus> => await ipcRenderer.invoke('setup:get-status'),
-  runSetupAction: async (action: SetupAction) => await ipcRenderer.invoke('setup:run-action', action),
+  runSetupAction: async (action: SetupAction, options?: SetupActionOptions) =>
+    await ipcRenderer.invoke('setup:run-action', { action, options }),
   openPath: async (targetPath: string) => await ipcRenderer.invoke('analysis:open-path', targetPath),
   openUrl: async (url: string) => await ipcRenderer.invoke('shell:open-url', url),
   exportReport: async (result: AnalysisResult) => await ipcRenderer.invoke('analysis:export-report', result),

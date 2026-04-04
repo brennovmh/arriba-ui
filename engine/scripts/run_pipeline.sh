@@ -10,12 +10,13 @@ log() {
 SAMPLE_NAME="${SAMPLE_NAME:-sample}"
 THREADS="${THREADS:-8}"
 REFERENCE_VERSION="${REFERENCE_VERSION:-unknown}"
-INPUT_R1_PATH="${INPUT_R1_PATH:-/workspace/input/R1.fastq}"
-INPUT_R2_PATH="${INPUT_R2_PATH:-/workspace/input/R2.fastq}"
-REFERENCE_ROOT="${REFERENCE_ROOT:-/workspace/references}"
-ARRIBA_EXTRA_ARGS_FILE="${ARRIBA_EXTRA_ARGS_FILE:-/workspace/output/logs/arriba-extra-args.txt}"
+INPUT_R1_PATH="${INPUT_R1_PATH:-/data/input/R1.fastq}"
+INPUT_R2_PATH="${INPUT_R2_PATH:-/data/input/R2.fastq}"
+REFERENCE_ROOT="${REFERENCE_ROOT:-/data/references}"
+ARRIBA_EXTRA_ARGS_FILE="${ARRIBA_EXTRA_ARGS_FILE:-/data/output/logs/arriba-extra-args.txt}"
+ARRIBA_UI_SMOKE_TEST="${ARRIBA_UI_SMOKE_TEST:-0}"
 
-WORKSPACE="/workspace"
+WORKSPACE="/data"
 R1="${INPUT_R1_PATH}"
 R2="${INPUT_R2_PATH}"
 OUT="${WORKSPACE}/output"
@@ -38,6 +39,54 @@ mkdir -p "${STAR_DIR}" "${ARRIBA_DIR}" "${FIG_DIR}" "${LOG_DIR}"
 log validation "Reference version: ${REFERENCE_VERSION}"
 log validation "FASTQ R1: ${R1}"
 log validation "FASTQ R2: ${R2}"
+log validation "Reference root: ${REF_ROOT}"
+log validation "Threads: ${THREADS}"
+log validation "Smoke test mode: ${ARRIBA_UI_SMOKE_TEST}"
+
+if [[ "${ARRIBA_UI_SMOKE_TEST}" == "1" ]]; then
+  log prepare-environment "Executando pipeline smoke test"
+  test -f "${R1}"
+  test -f "${R2}"
+  command -v STAR >/dev/null
+  command -v arriba >/dev/null
+  command -v Rscript >/dev/null
+  test -f /opt/arriba-ui/draw_fusions.R
+
+  cat > "${ARRIBA_DIR}/fusions.tsv" <<'EOF'
+#gene1	gene2	breakpoint1	breakpoint2	confidence	reading_frame	split_reads1	split_reads2	discordant_mates
+EML4	ALK	chr2:42522694	chr2:29446394	high	in-frame	12	10	25
+EOF
+
+  cat > "${ARRIBA_DIR}/fusions.discarded.tsv" <<'EOF'
+#gene1	gene2	reason
+NA	NA	smoke-test-placeholder
+EOF
+
+  cat > "${LOG_DIR}/engine-metadata.json" <<EOF
+{
+  "sampleName": "${SAMPLE_NAME}",
+  "referenceVersion": "${REFERENCE_VERSION}",
+  "threads": "${THREADS}",
+  "inputR1": "${R1}",
+  "inputR2": "${R2}",
+  "mode": "smoke-test"
+}
+EOF
+
+  cat > "${LOG_DIR}/smoke-summary.json" <<EOF
+{
+  "star": "$(command -v STAR)",
+  "arriba": "$(command -v arriba)",
+  "rscript": "$(command -v Rscript)",
+  "drawFusions": "/opt/arriba-ui/draw_fusions.R",
+  "outputRoot": "${OUT}"
+}
+EOF
+
+  printf 'smoke-test-figure\n' > "${FIG_DIR}/fusion-1.png"
+  log finalization "Pipeline smoke test concluído com sucesso"
+  exit 0
+fi
 
 for required_file in "${R1}" "${R2}" "${ANNOTATION}" "${GENOME}" "${BLACKLIST}" "${KNOWN_FUSIONS}" "${PROTEIN_DOMAINS}"; do
   if [[ ! -f "${required_file}" ]]; then
@@ -109,7 +158,9 @@ cat > "${LOG_DIR}/engine-metadata.json" <<EOF
   "referenceVersion": "${REFERENCE_VERSION}",
   "threads": "${THREADS}",
   "inputR1": "${R1}",
-  "inputR2": "${R2}"
+  "inputR2": "${R2}",
+  "bam": "${BAM}",
+  "fusions": "${FUSIONS}"
 }
 EOF
 

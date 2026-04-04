@@ -24,6 +24,8 @@ export function App(): JSX.Element {
   const [fastqR1, setFastqR1] = useState('');
   const [fastqR2, setFastqR2] = useState('');
   const [outputDir, setOutputDir] = useState('');
+  const [threads, setThreads] = useState('8');
+  const [extraArribaArgs, setExtraArribaArgs] = useState('');
 
   const [progress, setProgress] = useState<ProgressEvent | null>(null);
   const [logs, setLogs] = useState<LogEvent[]>([]);
@@ -73,18 +75,41 @@ export function App(): JSX.Element {
   };
 
   const runSetupAction = async (action: SetupAction): Promise<void> => {
-    setSetupBusyAction(action);
-    const response = await window.arribaApi.runSetupAction(action);
+    let options: { packagePath?: string } | undefined;
 
-    setLogs((prev) => [
-      {
-        level: response.success ? 'info' : 'error',
-        source: 'setup',
-        timestamp: new Date().toISOString(),
-        message: response.userMessage
-      },
-      ...prev
-    ]);
+    if (action === 'import-reference-package') {
+      const packagePath = await window.arribaApi.selectReferencePackage();
+      if (!packagePath) {
+        return;
+      }
+
+      options = { packagePath };
+    }
+
+    setSetupBusyAction(action);
+    const response = await window.arribaApi.runSetupAction(action, options);
+
+    setLogs((prev) => {
+      const next: LogEvent[] = [
+        {
+          level: response.success ? 'info' : 'error',
+          source: 'setup',
+          timestamp: new Date().toISOString(),
+          message: response.userMessage
+        }
+      ];
+
+      if (response.technicalMessage) {
+        next.push({
+          level: response.success ? 'info' : 'warn',
+          source: 'setup',
+          timestamp: new Date().toISOString(),
+          message: response.technicalMessage
+        });
+      }
+
+      return [...next, ...prev];
+    });
 
     setSetupBusyAction(null);
     await refreshSetupStatus();
@@ -121,7 +146,14 @@ export function App(): JSX.Element {
       fastqR1,
       fastqR2,
       outputDir,
-      genomePreset: 'hg38'
+      genomePreset: 'hg38',
+      advanced: {
+        threads: Number.parseInt(threads, 10) || 8,
+        extraArribaArgs: extraArribaArgs
+          .split(/\r?\n/)
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+      }
     });
 
     if (!response.accepted) {
@@ -197,6 +229,19 @@ export function App(): JSX.Element {
               </button>
             </div>
           </label>
+          <label>
+            Threads
+            <input value={threads} onChange={(event) => setThreads(event.target.value)} inputMode="numeric" />
+          </label>
+          <label className="full-span">
+            Argumentos extras do Arriba
+            <textarea
+              value={extraArribaArgs}
+              onChange={(event) => setExtraArribaArgs(event.target.value)}
+              placeholder={'Um argumento por linha\nExemplo: -c high'}
+              rows={4}
+            />
+          </label>
         </div>
 
         <div className="actions">
@@ -224,6 +269,9 @@ export function App(): JSX.Element {
           <span>{progress?.message ?? 'Sem execução ativa'}</span>
           <span>{progress?.progress ?? 0}%</span>
         </div>
+        {setupStatus?.lastValidatedAt && (
+          <div className="muted validation-stamp">Ambiente validado em {setupStatus.lastValidatedAt}</div>
+        )}
       </section>
 
       <section className="panel log-panel">

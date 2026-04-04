@@ -27,13 +27,58 @@ ou:
 npm run engine:build
 ```
 
+## Smoke test local
+
+Executa um teste rápido da imagem já buildada ou já puxada localmente. O teste sobe o container e valida:
+
+- `STAR`
+- `arriba`
+- `Rscript`
+- `/opt/arriba-ui/draw_fusions.R`
+
+Via npm:
+
+```bash
+npm run engine:test
+```
+
+Smoke test do `run_pipeline.sh` com FASTQ sintético e saídas reais:
+
+```bash
+npm run engine:test:pipeline
+```
+
+Build + smoke test:
+
+```bash
+npm run engine:build:test
+```
+
+Build + smoke test do pipeline:
+
+```bash
+npm run engine:build:test:pipeline
+```
+
+Via PowerShell no Windows:
+
+```powershell
+./scripts/windows/test-engine.ps1
+```
+
+Smoke test do pipeline no Windows:
+
+```powershell
+./scripts/windows/test-engine.ps1 -Pipeline
+```
+
 ## Convenções de runtime
 
 Bind mounts esperados:
 
-- `/workspace/input/<fastq_real>`
-- `/workspace/output`
-- `/workspace/references`
+- `/data/input`
+- `/data/output`
+- `/data/references`
 
 Variáveis de ambiente principais:
 
@@ -54,6 +99,7 @@ O script `run_pipeline.sh` gera:
 - `arriba/fusions.discarded.tsv`
 - `figures/`
 - `logs/engine-metadata.json`
+- `logs/run-context.json` via GUI
 
 ## Observação
 

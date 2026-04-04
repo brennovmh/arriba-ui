@@ -1,10 +1,12 @@
 import { createWriteStream, promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { get } from 'node:https';
 import type { LogEvent, ReferenceArtifactDefinition, ReferenceManifest, ReferenceStatus, RuntimePaths } from '../../shared/types';
 import { UserFacingError } from '../utils/errors';
-import { ensureDir, ensureParentDir, fileExists, getFreeBytes, sha256File } from '../utils/fsUtils';
+import { ensureDir, ensureParentDir, fileExists, getFreeBytes, removeDir, sha256File } from '../utils/fsUtils';
 import { isoNow } from '../utils/time';
+import { resolveReferencePackage } from './referencePackageValidator';
 
 export interface ReferenceReady {
   version: string;
@@ -83,22 +85,95 @@ export class ReferenceManager {
       await this.downloadMissingArtifacts(manifest, baseDir, missingArtifacts);
     }
 
-    await fs.writeFile(
-      join(baseDir, 'reference-installation.json'),
-      JSON.stringify(
-        {
-          version: manifest.version,
-          referenceSet: manifest.referenceSet,
-          distribution: manifest.distribution,
-          installedAt: isoNow()
-        },
-        null,
-        2
-      ),
-      'utf-8'
-    );
+    await this.writeInstallationMetadata(manifest, baseDir);
 
     return this.resolveReady(manifest, baseDir);
+  }
+
+  public async prepareForSetup(): Promise<{
+    mode: 'downloaded' | 'staged';
+    baseDir: string;
+    message: string;
+  }> {
+    const manifest = await this.loadManifest();
+    const baseDir = this.getBaseDir(manifest);
+    await ensureDir(baseDir);
+
+    if (manifest.distribution.channel === 'download' && manifest.distribution.status === 'published') {
+      await this.ensureReady();
+      return {
+        mode: 'downloaded',
+        baseDir,
+        message: `Referências ${manifest.version} instaladas em ${baseDir}.`
+      };
+    }
+
+    await this.writeManualStagingGuide(manifest, baseDir);
+    return {
+      mode: 'staged',
+      baseDir,
+      message:
+        manifest.distribution.notes ??
+        `Diretório de referências preparado em ${baseDir}. Copie os artefatos versionados para liberar a análise.`
+    };
+  }
+
+  public async importReferencePackage(packagePath: string): Promise<{
+    baseDir: string;
+    message: string;
+    version: string;
+  }> {
+    const manifest = await this.loadManifest();
+    const baseDir = this.getBaseDir(manifest);
+    const extractRoot = await fs.mkdtemp(join(tmpdir(), `arriba-ui-reference-import-${manifest.version}-`));
+
+    try {
+      await ensureDir(baseDir);
+      await this.extractZip(packagePath, extractRoot);
+
+      const { sourceDir } = await resolveReferencePackage(extractRoot, manifest);
+      for (const artifact of manifest.artifacts) {
+        const sourcePath = join(sourceDir, artifact.relativePath);
+        const targetPath = join(baseDir, artifact.relativePath);
+
+        if (!(await fileExists(sourcePath))) {
+          throw new UserFacingError({
+            code: 'REFERENCE_CORRUPT',
+            userMessage: `O pacote não contém ${artifact.label}.`,
+            technicalMessage: `missingPath=${sourcePath}`,
+            suggestion: 'Baixe novamente o pacote oficial de referências.'
+          });
+        }
+
+        await ensureParentDir(targetPath);
+        if (artifact.kind === 'directory-archive') {
+          await removeDir(targetPath);
+          await fs.cp(sourcePath, targetPath, { recursive: true });
+        } else {
+          await fs.copyFile(sourcePath, targetPath);
+        }
+      }
+
+      const missingArtifacts = await this.findMissingArtifacts(manifest, baseDir);
+      if (missingArtifacts.length > 0) {
+        throw new UserFacingError({
+          code: 'REFERENCE_CORRUPT',
+          userMessage: 'A importação foi concluída, mas a estrutura final das referências está incompleta.',
+          technicalMessage: `missingArtifacts=${missingArtifacts.join(', ')}`,
+          suggestion: 'Revise o pacote importado e tente novamente.'
+        });
+      }
+
+      await this.writeInstallationMetadata(manifest, baseDir);
+
+      return {
+        baseDir,
+        version: manifest.version,
+        message: `Pacote ${manifest.version} importado com sucesso para ${baseDir}.`
+      };
+    } finally {
+      await removeDir(extractRoot);
+    }
   }
 
   public async getManifest(): Promise<ReferenceManifest> {
@@ -255,6 +330,77 @@ export class ReferenceManager {
 
   private getBaseDir(manifest: ReferenceManifest): string {
     return join(this.runtimePaths.referencesRoot, manifest.version);
+  }
+
+  private async writeInstallationMetadata(manifest: ReferenceManifest, baseDir: string): Promise<void> {
+    await fs.writeFile(
+      join(baseDir, 'reference-installation.json'),
+      JSON.stringify(
+        {
+          version: manifest.version,
+          referenceSet: manifest.referenceSet,
+          distribution: manifest.distribution,
+          installedAt: isoNow()
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+  }
+
+  private async extractZip(packagePath: string, extractRoot: string): Promise<void> {
+    this.log('info', `Importando pacote de referências: ${packagePath}`);
+    const { runShell } = await import('./shellService');
+    const unzip = await runShell(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `Expand-Archive -Path "${packagePath}" -DestinationPath "${extractRoot}" -Force`],
+      900000
+    );
+
+    if (unzip.code !== 0) {
+      throw new UserFacingError({
+        code: 'REFERENCE_CORRUPT',
+        userMessage: 'Falha ao extrair o pacote de referências.',
+        technicalMessage: unzip.stderr || unzip.stdout,
+        suggestion: 'Confirme se o arquivo ZIP é válido e tente novamente.'
+      });
+    }
+  }
+
+  private async writeManualStagingGuide(manifest: ReferenceManifest, baseDir: string): Promise<void> {
+    const requiredTargets = manifest.artifacts.map((artifact) => join(baseDir, artifact.relativePath));
+    const guide = [
+      '# Arriba UI References',
+      '',
+      `Version: ${manifest.version}`,
+      `Reference set: ${manifest.referenceSet}`,
+      '',
+      'Expected ZIP package root:',
+      '- reference-package.json',
+      '- references/hg38/star/',
+      '- references/hg38/annotation.gtf',
+      '- references/hg38/genome.fa',
+      '- references/hg38/blacklist.tsv.gz',
+      '- references/hg38/known_fusions.tsv.gz',
+      '- references/hg38/protein_domains.gff3',
+      '',
+      'This directory is mounted into the Linux engine container.',
+      'Copy the required versioned artifacts to the exact paths below before running the analysis:',
+      '',
+      ...requiredTargets.map((target) => `- ${target}`),
+      '',
+      'Expected container mount:',
+      '- Host: %LOCALAPPDATA%\\ArribaUI\\references\\<version>',
+      '- Container: /data/references',
+      '',
+      `Distribution status: ${manifest.distribution.status}`,
+      `Distribution channel: ${manifest.distribution.channel}`,
+      '',
+      manifest.distribution.notes ?? 'No extra notes.'
+    ].join('\n');
+
+    await fs.writeFile(join(baseDir, 'STAGING_INSTRUCTIONS.txt'), guide, 'utf-8');
   }
 
   private async loadManifest(): Promise<ReferenceManifest> {

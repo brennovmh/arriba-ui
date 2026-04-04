@@ -64,6 +64,12 @@ export class PipelineRunner {
         message: `Referências prontas em ${references.baseDir}`,
         timestamp: isoNow()
       });
+      callbacks.onLog({
+        level: 'info',
+        source: 'pipeline',
+        message: `Engine Docker selecionada: ${this.dockerRuntimeManager.engineImage}`,
+        timestamp: isoNow()
+      });
 
       const runRoot = join(input.outputDir, `${input.sampleName}_${new Date().toISOString().replace(/[:.]/g, '-')}`);
       const starDir = join(runRoot, 'star');
@@ -73,6 +79,24 @@ export class PipelineRunner {
 
       await Promise.all([ensureDir(runRoot), ensureDir(starDir), ensureDir(arribaDir), ensureDir(figuresDir), ensureDir(logsDir)]);
       await fs.writeFile(join(logsDir, 'arriba-extra-args.txt'), (input.advanced?.extraArribaArgs ?? []).join('\n'), 'utf-8');
+      await fs.writeFile(
+        join(logsDir, 'run-context.json'),
+        JSON.stringify(
+          {
+            sampleName: input.sampleName,
+            fastqR1: input.fastqR1,
+            fastqR2: input.fastqR2,
+            outputDir: input.outputDir,
+            engineImage: this.dockerRuntimeManager.engineImage,
+            referenceVersion: references.version,
+            referenceDir: references.baseDir,
+            threads: input.advanced?.threads ?? 8
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
 
       progress('star-alignment', 35, 'Executando STAR (container Linux)');
       const dockerResult = await this.dockerRuntimeManager.runPipeline(

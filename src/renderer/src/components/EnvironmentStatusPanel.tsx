@@ -12,10 +12,11 @@ export function EnvironmentStatusPanel(props: Props): JSX.Element {
   const { setupStatus, setupBusyAction, onRunAction, onOpenAssistant } = props;
   const checksMap = new Map((setupStatus?.checks ?? []).map((check) => [check.key, check]));
   const summaryChecks = SUMMARY_KEYS.map((key) => checksMap.get(key)).filter(Boolean) as SetupCheckResult[];
+  const blockingChecks = (setupStatus?.checks ?? []).filter((check) => check.state !== 'ready');
 
   const summary = setupStatus?.readyForAnalysis
     ? 'Ambiente pronto. A análise principal pode ser executada sem usar terminal.'
-    : 'A preparação do ambiente ainda exige ações guiadas. Conclua WSL2, Docker Desktop, imagem da engine e referências antes da análise.';
+    : 'A preparação do ambiente ainda exige ações guiadas. Conclua WSL2, Docker Desktop, imagem da engine e importação das referências antes da análise.';
 
   return (
     <section className="panel summary-panel">
@@ -38,9 +39,32 @@ export function EnvironmentStatusPanel(props: Props): JSX.Element {
             <span className={`chip chip-${check.state}`}>{STATE_LABELS[check.state]}</span>
             <strong>{check.label}</strong>
             <p>{check.message}</p>
+            {check.recommendedAction && (
+              <button onClick={() => void onRunAction(check.recommendedAction!)} disabled={setupBusyAction !== null}>
+                {setupBusyAction === check.recommendedAction ? 'Executando...' : 'Resolver agora'}
+              </button>
+            )}
           </article>
         ))}
       </div>
+
+      {blockingChecks.length > 0 && (
+        <div className="action-list">
+          {blockingChecks.slice(0, 4).map((check) => (
+            <div key={check.key} className="action-row">
+              <div>
+                <strong>{check.label}</strong>
+                <p className="muted">{check.message}</p>
+              </div>
+              {check.recommendedAction && (
+                <button onClick={() => void onRunAction(check.recommendedAction)} disabled={setupBusyAction !== null}>
+                  {setupBusyAction === check.recommendedAction ? 'Executando...' : 'Ação sugerida'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {setupStatus?.needsReboot && (
         <div className="warn-box">

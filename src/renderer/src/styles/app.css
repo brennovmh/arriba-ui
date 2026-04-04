@@ -29,7 +29,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -198,6 +199,10 @@ input {
   font-size: 13px;
 }
 
+.environment-tile button {
+  margin-top: 12px;
+}
+
 .checks-grid {
   margin-top: 14px;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -205,6 +210,14 @@ input {
 
 .setup-intro {
   margin-top: 12px;
+}
+
+.assistant-summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
 }
 
 .info-strip {
@@ -293,6 +306,15 @@ input {
   background: rgba(255, 255, 255, 0.88);
 }
 
+textarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  resize: vertical;
+  background: rgba(255, 255, 255, 0.88);
+}
+
 .path-input,
 .actions,
 .setup-actions {
@@ -331,6 +353,10 @@ button:disabled {
   opacity: 0.6;
 }
 
+.full-span {
+  grid-column: 1 / -1;
+}
+
 .bar-wrap {
   height: 14px;
   border-radius: 999px;
@@ -351,6 +377,10 @@ button:disabled {
   gap: 10px;
   margin-top: 10px;
   font-size: 13px;
+}
+
+.validation-stamp {
+  margin-top: 10px;
 }
 
 .logs {
@@ -452,6 +482,27 @@ th {
   box-shadow: 0 24px 60px rgba(13, 20, 15, 0.2);
 }
 
+.action-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.action-row p {
+  margin: 6px 0 0;
+}
+
 @media (max-width: 980px) {
   .page {
     grid-template-columns: 1fr;
@@ -472,5 +523,10 @@ th {
 
   .progress-meta {
     flex-direction: column;
+  }
+
+  .action-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

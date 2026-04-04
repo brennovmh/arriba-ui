@@ -20,6 +20,10 @@ export async function ensureParentDir(path: string): Promise<void> {
   await ensureDir(dirname(path));
 }
 
+export async function removeDir(path: string): Promise<void> {
+  await fs.rm(path, { recursive: true, force: true });
+}
+
 export async function sha256File(path: string): Promise<string> {
   return await new Promise((resolve, reject) => {
     const hash = createHash('sha256');

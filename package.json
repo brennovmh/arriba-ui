@@ -11,7 +11,12 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "engine:build": "docker build -t ghcr.io/brennovmh/arriba-ui-engine:2026.03-hg38-v1 ./engine",
+    "engine:test": "bash ./engine/scripts/smoke_test.sh ghcr.io/brennovmh/arriba-ui-engine:2026.03-hg38-v1",
+    "engine:test:pipeline": "bash ./engine/scripts/pipeline_smoke_test.sh ghcr.io/brennovmh/arriba-ui-engine:2026.03-hg38-v1",
+    "engine:build:test": "npm run engine:build && npm run engine:test",
+    "engine:build:test:pipeline": "npm run engine:build && npm run engine:test:pipeline",
     "engine:pull": "powershell -ExecutionPolicy Bypass -File ./scripts/windows/pull-engine.ps1",
+    "references:validate": "node ./scripts/validate-reference-package.mjs",
     "dist:win": "npm run build && electron-builder --win nsis",
     "test": "vitest run",
     "test:watch": "vitest"

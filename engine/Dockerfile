@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     coreutils \
     curl \
     gzip \
+    gawk \
     make \
     procps \
     python3 \
@@ -20,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     r-cran-ggplot2 \
     r-cran-gridextra \
     r-cran-optparse \
+    samtools \
     unzip \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -47,8 +49,8 @@ COPY scripts/entrypoint.sh /opt/arriba-ui/entrypoint.sh
 COPY scripts/run_pipeline.sh /opt/arriba-ui/run_pipeline.sh
 
 RUN chmod +x /opt/arriba-ui/entrypoint.sh /opt/arriba-ui/run_pipeline.sh \
-    && mkdir -p /workspace/input /workspace/output /workspace/references
+    && mkdir -p /data/input /data/output /data/references
 
-WORKDIR /workspace
+WORKDIR /data
 ENTRYPOINT ["/opt/arriba-ui/entrypoint.sh"]
 CMD ["/opt/arriba-ui/run_pipeline.sh"]

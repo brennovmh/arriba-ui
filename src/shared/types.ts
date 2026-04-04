@@ -49,8 +49,13 @@ export type SetupAction =
   | 'open-docker-download'
   | 'revalidate-docker'
   | 'pull-engine-image'
+  | 'import-reference-package'
   | 'download-references'
   | 'revalidate-environment';
+
+export interface SetupActionOptions {
+  packagePath?: string;
+}
 
 export interface SetupActionResult {
   action: SetupAction;
@@ -214,4 +219,10 @@ export interface ReferenceManifest {
     proteinDomains: string;
   };
   artifacts: ReferenceArtifactDefinition[];
+}
+
+export interface ReferencePackageMetadata {
+  version: string;
+  referenceSet: string;
+  genomePreset: 'hg38';
 }
