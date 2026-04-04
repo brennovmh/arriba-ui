@@ -4,6 +4,7 @@ import type {
   LogEvent,
   ProgressEvent,
   SetupAction,
+  SetupActionOptions,
   SetupActionResult,
   SetupStatus
 } from './types';
@@ -16,9 +17,10 @@ export interface StartAnalysisResponse {
 export interface RendererApi {
   selectFastqFile: () => Promise<string | null>;
   selectOutputFolder: () => Promise<string | null>;
+  selectReferencePackage: () => Promise<string | null>;
   startAnalysis: (input: AnalysisInput) => Promise<StartAnalysisResponse>;
   getSetupStatus: () => Promise<SetupStatus>;
-  runSetupAction: (action: SetupAction) => Promise<SetupActionResult>;
+  runSetupAction: (action: SetupAction, options?: SetupActionOptions) => Promise<SetupActionResult>;
   openPath: (targetPath: string) => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   exportReport: (result: AnalysisResult) => Promise<string>;

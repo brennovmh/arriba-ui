@@ -20,6 +20,12 @@ export interface DockerImageInspection {
   version?: string;
 }
 
+interface HostMount {
+  source: string;
+  target: string;
+  readonly?: boolean;
+}
+
 interface Options {
   engine: EngineConfig;
   onLog: (entry: LogEvent) => void;
@@ -57,7 +63,7 @@ export class DockerRuntimeManager {
     return {
       key: 'docker-cli',
       label: 'Docker CLI',
-      state: 'ready',
+      state: 'detected',
       message: version.stdout || 'Docker CLI detectado.'
     };
   }
@@ -242,24 +248,25 @@ export class DockerRuntimeManager {
   ): string[] {
     const workspace = this.engine.containerWorkspace;
     const containerName = this.createContainerName(input.sampleName);
-    const r1Name = this.getFileName(input.fastqR1);
-    const r2Name = this.getFileName(input.fastqR2);
-
-    return [
+    const { mounts, inputR1Path, inputR2Path } = this.buildInputMounts(input.fastqR1, input.fastqR2, workspace);
+    const runArgs = [
       'run',
       '--rm',
       '--platform',
       this.engine.platform,
       '--name',
-      containerName,
-      '--mount',
-      `type=bind,source=${input.fastqR1},target=${workspace}/input/${r1Name},readonly`,
-      '--mount',
-      `type=bind,source=${input.fastqR2},target=${workspace}/input/${r2Name},readonly`,
-      '--mount',
-      `type=bind,source=${outputRoot},target=${workspace}/output`,
-      '--mount',
-      `type=bind,source=${references.baseDir},target=${workspace}/references,readonly`,
+      containerName
+    ];
+
+    for (const mount of [
+      ...mounts,
+      { source: outputRoot, target: `${workspace}/output` },
+      { source: references.baseDir, target: `${workspace}/references`, readonly: true }
+    ]) {
+      runArgs.push('--mount', this.formatMount(mount));
+    }
+
+    runArgs.push(
       '-e',
       `SAMPLE_NAME=${input.sampleName}`,
       '-e',
@@ -267,23 +274,67 @@ export class DockerRuntimeManager {
       '-e',
       `REFERENCE_VERSION=${references.version}`,
       '-e',
-      `INPUT_R1_PATH=${workspace}/input/${r1Name}`,
+      `INPUT_R1_PATH=${inputR1Path}`,
       '-e',
-      `INPUT_R2_PATH=${workspace}/input/${r2Name}`,
+      `INPUT_R2_PATH=${inputR2Path}`,
       '-e',
       `REFERENCE_ROOT=${workspace}/references`,
       '-e',
       `ARRIBA_EXTRA_ARGS_FILE=${extraArgsFile}`,
       this.engine.image,
       '/opt/arriba-ui/run_pipeline.sh'
-    ];
+    );
+
+    return runArgs;
   }
 
   private createContainerName(sampleName: string): string {
     return `arriba-ui-${sampleName.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-${Date.now()}`.slice(0, 63);
   }
 
-  private getFileName(path: string): string {
-    return path.split(/[/\\]/).pop() ?? path;
+  private buildInputMounts(
+    fastqR1: string,
+    fastqR2: string,
+    workspace: string
+  ): { mounts: HostMount[]; inputR1Path: string; inputR2Path: string } {
+    const r1Dir = this.getDirName(fastqR1);
+    const r2Dir = this.getDirName(fastqR2);
+
+    if (r1Dir === r2Dir) {
+      return {
+        mounts: [{ source: r1Dir, target: `${workspace}/input`, readonly: true }],
+        inputR1Path: `${workspace}/input/${this.getFileName(fastqR1)}`,
+        inputR2Path: `${workspace}/input/${this.getFileName(fastqR2)}`
+      };
+    }
+
+    return {
+      mounts: [
+        { source: r1Dir, target: `${workspace}/input/r1`, readonly: true },
+        { source: r2Dir, target: `${workspace}/input/r2`, readonly: true }
+      ],
+      inputR1Path: `${workspace}/input/r1/${this.getFileName(fastqR1)}`,
+      inputR2Path: `${workspace}/input/r2/${this.getFileName(fastqR2)}`
+    };
+  }
+
+  private formatMount(mount: HostMount): string {
+    return `type=bind,source=${mount.source},target=${mount.target}${mount.readonly ? ',readonly' : ''}`;
+  }
+
+  private getDirName(filePath: string): string {
+    const normalized = filePath.replace(/\\/g, '/');
+    const slashIndex = normalized.lastIndexOf('/');
+    if (slashIndex <= 0) {
+      return dirname(filePath);
+    }
+
+    return filePath.slice(0, slashIndex).replace(/\//g, filePath.includes('\\') ? '\\' : '/');
+  }
+
+  private getFileName(filePath: string): string {
+    const normalized = filePath.replace(/\\/g, '/');
+    const slashIndex = normalized.lastIndexOf('/');
+    return slashIndex >= 0 ? normalized.slice(slashIndex + 1) : filePath;
   }
 }

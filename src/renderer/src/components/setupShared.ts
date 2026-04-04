@@ -6,6 +6,7 @@ export const ACTION_LABELS: Record<SetupAction, string> = {
   'open-docker-download': 'Abrir instalação do Docker Desktop',
   'revalidate-docker': 'Verificar Docker novamente',
   'pull-engine-image': 'Baixar imagem da engine',
+  'import-reference-package': 'Importar pacote ZIP',
   'download-references': 'Baixar referências',
   'revalidate-environment': 'Revalidar ambiente'
 };

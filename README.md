@@ -1,90 +1,146 @@
 # Arriba UI
 
-Aplicação desktop para Windows 10/11, construída com Electron + React + TypeScript, para detecção de fusões gênicas em RNA-seq a partir de FASTQ pareado.
+Aplicação desktop para Windows 10/11 com `Electron + React + TypeScript` na GUI e execução bioinformática local em engine Linux via `Docker Desktop + WSL2`.
 
-## Arquitetura atual
+## Estratégia oficial
 
-O projeto foi migrado da estratégia antiga baseada em binários nativos no Windows para a arquitetura alvo:
+O projeto não usa mais `STAR.exe`, `arriba.exe`, `Rscript.exe` ou `draw_fusions.R` locais no Windows.
 
-- GUI nativa Windows via Electron
-- engine Linux local em container
-- Docker Desktop como runtime operacional
-- WSL2 como backend Linux do Docker
-- Setup Assistant guiado na primeira execução
-- referências fora da imagem, versionadas em `%LOCALAPPDATA%\ArribaUI\references`
+Arquitetura atual:
 
-O fluxo principal permanece:
+- GUI Windows: Electron + React + TypeScript
+- Backend Linux local: WSL2
+- Runtime da engine: Docker Desktop em Linux containers
+- PipelineRunner: `docker run` com bind mounts
+- Referências: fora da imagem, versionadas em `%LOCALAPPDATA%\ArribaUI\references\<version>`
+- Onboarding: Setup Assistant na UI
 
-`FASTQ R1/R2 -> STAR -> Arriba -> draw_fusions.R -> resultados + relatório`
+Fluxo:
 
-Entrada BAM não é priorizada nesta fase.
+```text
+FASTQ R1/R2 -> STAR -> Arriba -> draw_fusions.R -> relatório + figuras + TSVs
+```
 
-## O que foi mantido
+## O que foi aposentado
 
-- tela principal de análise
-- logs em tempo real
-- barra de progresso por etapas
-- parsing de `fusions.tsv`
-- coleta de figuras
-- geração de relatório HTML
-- instalador Windows via `electron-builder` + `NSIS`
+Não existe mais dependência pública do layout antigo:
 
-## O que foi removido
+- `resources/bootstrap/tools/windows/STAR/STAR.exe`
+- `resources/bootstrap/tools/windows/arriba/arriba.exe`
+- `resources/bootstrap/tools/windows/arriba/draw_fusions.R`
+- `resources/bootstrap/tools/windows/R/bin/Rscript.exe`
+- qualquer `ToolchainManager` voltado a executáveis Windows locais
 
-- toolchain local no Windows para `STAR`, `arriba`, `draw_fusions.R` e `Rscript`
-- dependência de executáveis em `resources/bootstrap/tools/windows/...`
-- documentação que sugeria manter execução bioinformática nativa no Windows
+## Módulos centrais
 
-## Componentes principais
+### Runtime e ambiente
 
-### GUI
-
-- `src/renderer/src/App.tsx`
-- `src/renderer/src/components/EnvironmentStatusPanel.tsx`
-- `src/renderer/src/components/SetupAssistant.tsx`
-
-A UI bloqueia a execução até o ambiente ficar pronto e mantém o Setup Assistant como porta de entrada.
-
-### Runtime Manager
-
-- `src/main/services/environmentService.ts`
 - `src/main/services/dockerRuntimeManager.ts`
+- `src/main/services/environmentService.ts`
 
 Responsabilidades:
 
-- validar `wsl`
-- validar instalação e atualização do WSL2
-- validar distro Linux funcional
-- validar Docker Desktop
+- validar `wsl --status`
+- validar `wsl --version`
 - validar `docker --version`
 - validar `docker info`
 - validar backend Linux do Docker
-- validar presença local da imagem da engine
+- validar presença da imagem da engine
+- disparar pull da engine
+- montar FASTQ, saída e referências no container
 
-### Reference Manager
+### Referências externas
 
 - `src/main/services/referenceManager.ts`
 - `resources/manifests/hg38-v1.json`
 
-Responsabilidades:
+Layout no host:
 
-- armazenar referências em `%LOCALAPPDATA%\ArribaUI\references\<version>`
-- validar layout esperado
-- suportar staging manual ou download publicado
-- expor caminhos host para bind mount no container
+```text
+%LOCALAPPDATA%\ArribaUI\references\2026.03-hg38-v1\
+  references\hg38\star\
+  references\hg38\annotation.gtf
+  references\hg38\genome.fa
+  references\hg38\blacklist.tsv.gz
+  references\hg38\known_fusions.tsv.gz
+  references\hg38\protein_domains.gff3
+  STAGING_INSTRUCTIONS.txt
+  reference-installation.json
+```
 
-### Pipeline Runner
+Pacote ZIP esperado para importação:
+
+```text
+reference-package.json
+references/hg38/star/
+references/hg38/annotation.gtf
+references/hg38/genome.fa
+references/hg38/blacklist.tsv.gz
+references/hg38/known_fusions.tsv.gz
+references/hg38/protein_domains.gff3
+```
+
+Metadata mínima em `reference-package.json`:
+
+```json
+{
+  "version": "2026.03-hg38-v1",
+  "referenceSet": "arriba-hg38",
+  "genomePreset": "hg38"
+}
+```
+
+Template pronto no repositório:
+
+```text
+resources/reference-package.template.json
+```
+
+Validação local do pacote montado:
+
+```bash
+npm run references:validate -- <package-root>
+```
+
+Geração do ZIP oficial no Windows a partir de uma pasta já organizada com `references/hg38/...`:
+
+```powershell
+./scripts/windows/new-reference-package.ps1 `
+  -SourceRoot C:\arriba-package-root `
+  -OutputZip C:\dist\arriba-hg38-2026.03-hg38-v1.zip
+```
+
+Layout no container:
+
+```text
+/data/references
+```
+
+### Pipeline
 
 - `src/main/services/pipelineRunner.ts`
 - `engine/scripts/run_pipeline.sh`
 
-Responsabilidades:
+O app executa:
 
-- preparar diretórios de saída por execução
-- montar FASTQ, output e references no container
-- executar `docker run`
-- capturar stdout/stderr em tempo real
-- preservar etapas lógicas da UI
+```bash
+docker run --rm \
+  --platform linux/amd64 \
+  --mount type=bind,source=<input>,target=/data/input,readonly \
+  --mount type=bind,source=<output>,target=/data/output \
+  --mount type=bind,source=<refs>,target=/data/references,readonly \
+  ghcr.io/brennovmh/arriba-ui-engine:2026.03-hg38-v1 \
+  /opt/arriba-ui/run_pipeline.sh
+```
+
+Etapas preservadas na UI:
+
+- `validation`
+- `prepare-environment`
+- `star-alignment`
+- `arriba`
+- `draw-fusions`
+- `finalization`
 
 ### Engine containerizada
 
@@ -92,18 +148,38 @@ Responsabilidades:
 - `engine/scripts/entrypoint.sh`
 - `engine/scripts/run_pipeline.sh`
 
-Ferramentas instaladas:
+A imagem contém:
 
 - `STAR`
 - `arriba`
-- `R` / `Rscript`
+- `R`
+- `Rscript`
 - `draw_fusions.R`
+- dependências mínimas para gerar figuras
+
+As referências não ficam embutidas na imagem.
 
 ## Setup Assistant
 
-Na primeira execução, o app abre o Setup Assistant antes de liberar a tela principal.
+Componentes:
 
-Estados exibidos:
+- `src/renderer/src/App.tsx`
+- `src/renderer/src/components/EnvironmentStatusPanel.tsx`
+- `src/renderer/src/components/SetupAssistant.tsx`
+
+Checagens reais implementadas:
+
+- `wsl --status`
+- `wsl --version`
+- `wsl -l -q`
+- `wsl -e sh -lc "echo ARRIBA_UI_WSL_OK"`
+- `docker --version`
+- `docker info --format '{{json .}}'`
+- `docker info --format '{{.OSType}}|{{.ServerVersion}}'`
+- `docker image inspect`
+- presença das referências locais
+
+Estados usados pela UI:
 
 - `not_detected`
 - `detected`
@@ -114,132 +190,111 @@ Estados exibidos:
 
 Ações disponíveis:
 
-- revalidar ambiente
-- verificar WSL novamente
-- abrir instruções de instalação do Docker Desktop
-- baixar imagem da engine
-- preparar referências
+- Revalidar ambiente
+- Verificar WSL novamente
+- Baixar imagem da engine
+- Importar pacote ZIP de referências
+- Abrir instruções do Docker Desktop
 
-Importante:
+## Engine image
 
-- o app automatiza checagens e algumas ações
-- a instalação do Docker Desktop continua sendo manual
-- instalação/atualização do WSL pode exigir privilégio administrativo
-- algumas mudanças podem exigir reinício do Windows
-
-## Referências
-
-As referências grandes ficam fora da imagem e fora do diretório de instalação do app.
-
-Diretório alvo:
-
-```text
-%LOCALAPPDATA%\ArribaUI\references\2026.03-hg38-v1
-```
-
-O manifesto atual está em `resources/manifests/hg38-v1.json` e usa o schema novo:
-
-- `distribution.status`
-- `distribution.channel`
-- `requiredPaths`
-- `artifacts`
-
-Estado atual do manifesto:
-
-- `status: staged`
-- `channel: manual`
-
-Isso significa que a estrutura final já está definida, mas os artefatos ainda não foram publicados com URLs e checksums finais. O app já suporta o layout final e aceita staging manual das referências.
-
-## Engine Docker
-
-Imagem esperada pela GUI:
+Imagem esperada pela aplicação:
 
 ```text
 ghcr.io/brennovmh/arriba-ui-engine:2026.03-hg38-v1
 ```
 
-Build local da engine:
+Build local:
 
 ```bash
 npm run engine:build
 ```
 
-Pull manual da engine:
+Smoke test local da imagem:
+
+```bash
+npm run engine:test
+```
+
+Smoke test do `run_pipeline.sh` com dados sintéticos:
+
+```bash
+npm run engine:test:pipeline
+```
+
+Build + smoke test:
+
+```bash
+npm run engine:build:test
+```
+
+Build + smoke test do pipeline:
+
+```bash
+npm run engine:build:test:pipeline
+```
+
+Pull manual:
 
 ```bash
 npm run engine:pull
 ```
 
-## Estrutura de saída
+Diagnóstico rápido no Windows:
 
-Cada execução cria um diretório próprio:
-
-```text
-<outputDir>/<sample>_<timestamp>/
-  star/
-  arriba/
-    fusions.tsv
-    fusions.discarded.tsv
-  figures/
-  logs/
-  report/
+```powershell
+./scripts/windows/check-environment.ps1
 ```
 
-Arquivos auxiliares relevantes:
+Smoke test da engine no Windows:
 
-- `logs/arriba-extra-args.txt`
-- `logs/command-audit.json`
-- `logs/engine-metadata.json`
+```powershell
+./scripts/windows/test-engine.ps1
+```
 
-## Desenvolvimento local
+Smoke test do pipeline no Windows:
 
-Pré-requisitos para desenvolvimento:
+```powershell
+./scripts/windows/test-engine.ps1 -Pipeline
+```
 
-- Node.js
+## Desenvolvimento
+
+Pré-requisitos:
+
+- Node.js 22+
 - npm
-- Docker Desktop
-- WSL2
+- Docker Desktop com Linux containers
+- WSL2 funcional
 
-Executar em desenvolvimento:
+Executar:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Executar testes:
+Testar:
 
 ```bash
 npm test
 ```
 
-## Build do instalador Windows
-
-Gerar build da aplicação:
+Build:
 
 ```bash
 npm run build
 ```
 
-Gerar instalador `.exe` com NSIS:
+Instalador Windows:
 
 ```bash
 npm run dist:win
 ```
 
-O instalador empacota apenas a GUI. Docker Desktop e WSL2 não são embutidos no instalador e continuam sendo preparados pelo Setup Assistant dentro do app.
+## Limitações reais neste momento
 
-## Limitações atuais
-
-- o manifesto de referências ainda não está em modo `published`
-- o fluxo de download automático das referências só ficará operacional após publicação dos artefatos com checksums finais
-- a distribuição produtiva da imagem da engine depende de publicação no registry alvo
-- a validação foi estruturada para Windows, mas o ambiente desta branch ainda não substitui um ciclo de teste real em Windows 10/11
-
-## Próximos passos
-
-- publicar a imagem da engine em registry estável
-- publicar pacote versionado de referências com SHA-256 final
-- adicionar testes de integração em máquina Windows com Docker Desktop + WSL2
-- evoluir o Setup Assistant com instruções contextuais por erro
+- o manifesto `resources/manifests/hg38-v1.json` ainda está em `distribution.status=staged` e `channel=manual`
+- por isso, o fluxo principal atual é importar um pacote ZIP oficial de referências; o app não baixa artefatos reais de produção por URL ainda
+- a engine Docker já está preparada para runtime real, porém a publicação da imagem no registry continua sendo uma etapa operacional separada do código
+- a validação automatizada nesta branch não substitui um teste final em Windows 10/11 com Docker Desktop + WSL2

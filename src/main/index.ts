@@ -118,17 +118,34 @@ app.whenReady().then(async () => {
     return result.canceled ? null : result.filePaths[0];
   });
 
+  ipcMain.handle('dialog:select-reference-package', async () => {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Selecionar pacote ZIP de referências',
+      properties: ['openFile'],
+      filters: [{ name: 'ZIP', extensions: ['zip'] }]
+    });
+
+    return result.canceled ? null : result.filePaths[0];
+  });
+
   ipcMain.handle('setup:get-status', async () => {
     return await environmentService.evaluate();
   });
 
-  ipcMain.handle('setup:run-action', async (_event, action: SetupAction) => {
-    const result = await environmentService.executeAction(action);
-    if (action === 'open-docker-download') {
-      await shell.openExternal('https://www.docker.com/products/docker-desktop/');
+  ipcMain.handle(
+    'setup:run-action',
+    async (_event, request: { action: SetupAction; options?: { packagePath?: string } } | SetupAction) => {
+      const action = typeof request === 'string' ? request : request.action;
+      const options = typeof request === 'string' ? undefined : request.options;
+      const result = await environmentService.executeAction(action, options);
+
+      if (action === 'open-docker-download') {
+        await shell.openExternal('https://www.docker.com/products/docker-desktop/');
+      }
+
+      return result;
     }
-    return result;
-  });
+  );
 
   ipcMain.handle('analysis:start', async (_event, input: AnalysisInput) => {
     if (isRunning) {
